@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>จองสนาม - SHIN-SHO</title>
+    <link rel="stylesheet" href="style.css">
+    <link href="https://fonts.googleapis.com/css2?family=Kanit:wght@300;400;600&display=swap" rel="stylesheet">
+    <style>
+        .table-responsive { border-radius: 15px; overflow-x: auto; border: 1px solid #eee; margin: 15px 0 25px; background: white; }
+        .status-table { width: 100%; border-collapse: collapse; font-size: 13px; min-width: 800px; }
+        .status-table th { background: #1a237e; padding: 12px; color: white; border-bottom: 2px solid #0d1245; position: sticky; left: 0; }
+        .status-table td { padding: 8px; border-bottom: 1px solid #f0f0f0; text-align: center; }
+        .slot-free { color: #00c853; background: #e8f5e9; border-radius: 20px; padding: 4px 10px; font-weight: 600; font-size: 11px; }
+        .slot-busy { color: #ef4444; background: #ffebee; border-radius: 20px; padding: 4px 10px; font-size: 11px; }
+        #paymentModal { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.85); z-index: 1000; align-items: center; justify-content: center; backdrop-filter: blur(5px); }
+        .modal-card { background: white; padding: 25px; border-radius: 25px; width: 90%; max-width: 400px; text-align: center; max-height: 90vh; overflow-y: auto; }
+        .preview-img { width: 100%; max-width: 150px; margin: 10px auto; border-radius: 10px; display: none; border: 1px solid #ccc; }
+    </style>
+</head>
+<body>
+    <header><div class="logo">SHIN-SHO BADMINTON</div></header>
+
+    <div class="container">
+        <div class="card">
+            <div id="userDisplay" style="text-align:center; padding:10px; background:#f0f2f5; border-radius:10px; margin-bottom:15px;">👤 สวัสดีคุณ ...</div>
+
+            <div class="form-group">
+                <label>📅 วันที่จอง</label>
+                <input type="date" id="bookingDate" onchange="loadData()" style="width: 100%;">
+            </div>
+
+            <div class="table-responsive">
+                <table class="status-table">
+                    <thead><tr id="tableHead"><th>เวลา</th></tr></thead>
+                    <tbody id="availabilityBody"></tbody>
+                </table>
+            </div>
+
+            <div class="form-group">
+                <label>🏸 เลือกสนาม</label>
+                <select id="courtId" onchange="loadData()">
+                    <option value="1">สนาม 1</option><option value="2">สนาม 2</option>
+                    <option value="3">สนาม 3</option><option value="4">สนาม 4</option>
+                    <option value="5">สนาม 5</option><option value="6">สนาม 6</option>
+                    <option value="7">สนาม 7</option><option value="8">สนาม 8</option>
+                </select>
+            </div>
+
+            <div style="display:grid; grid-template-columns: 1fr 1fr; gap:10px;">
+                <div class="form-group"><label>🕘 เริ่ม</label><select id="startTime" onchange="updateEnd()"></select></div>
+                <div class="form-group"><label>🕙 เลิก</label><select id="endTime"></select></div>
+            </div>
+
+            <div class="form-group">
+                <label>📞 เบอร์โทรศัพท์</label>
+                <input type="tel" id="userPhone" maxlength="10" placeholder="0XXXXXXXXX">
+            </div>
+
+            <button onclick="book()" id="btn" class="btn">ยืนยันการจองสนาม</button>
+            <div style="text-align:center; margin-top:15px;"><a href="my-bookings.html">📋 ดูการจองของฉัน</a></div>
+        </div>
+    </div>
+
+    <div id="paymentModal">
+        <div class="modal-card">
+            <h3 style="margin-top:0;">💰 ชำระเงิน</h3>
+            <div style="background:#f1f8e9; padding:15px; border-radius:15px; border:2px solid #2e7d32; margin-bottom:15px;">
+                <p style="margin:0; font-size:12px;">กสิกรไทย</p>
+                <h2 id="accNo" style="margin:5px 0;">012-3-45678-9</h2>
+                <button onclick="copyAcc()" style="background:#2e7d32; color:white; border:none; padding:5px 10px; border-radius:10px; font-size:11px;">คัดลอกเลขบัญชี</button>
+            </div>
+            <label for="slipFile" style="display:block; background:#eee; padding:15px; border-radius:10px; cursor:pointer; border:2px dashed #999;">
+                📸 แตะเพื่อแนบสลิป/ถ่ายรูป
+                <input type="file" id="slipFile" accept="image/*" style="display:none;" onchange="handleFile(this)">
+            </label>
+            <canvas id="resizeCanvas" style="display:none;"></canvas>
+            <img id="imgPreview" class="preview-img">
+            <button onclick="uploadSlip()" id="uploadBtn" class="btn" style="background:#2e7d32; margin-top:15px; width:100%;">ส่งสลิป</button>
+            <button onclick="location.href='my-bookings.html'" style="background:none; border:none; color:#999; margin-top:10px; font-size:12px;">ไว้แนบภายหลัง</button>
+        </div>
+    </div>
+
+    <script src="config.js"></script>
+    <script>
+        const times = ["08:00","09:00","10:00","11:00","12:00","13:00","14:00","15:00","16:00","17:00","18:00","19:00","20:00","21:00","22:00","23:00"];
+        const courts = ["1","2","3","4","5","6","7","8"];
+        let currentBookingId = "";
+        let compressedImg = "";
+
+        window.onload = () => {
+            if(!localStorage.getItem('userName')) window.location.href = "login.html";
+            document.getElementById('userDisplay').innerText = "👤 สวัสดีคุณ " + localStorage.getItem('userName');
+            const today = new Date().toLocaleDateString('sv-SE');
+            document.getElementById('bookingDate').value = today;
+            
+            let headHtml = "<th style='position:sticky; left:0; background:#f8f9fa;'>เวลา</th>";
+            courts.forEach(c => headHtml += `<th>สนาม ${c}</th>`);
+            document.getElementById('tableHead').innerHTML = headHtml;
+            loadData();
+        }
+
+        async function loadData() {
+            const date = document.getElementById('bookingDate').value;
+            const court = document.getElementById('courtId').value;
+            try {
+                const res = await fetch(`${CONFIG.WEB_APP_URL}?action=getBusySlots&date=${date}`);
+                const busySlots = await res.json();
+                
+                let html = "";
+                times.forEach(t => {
+                    let rowHtml = `<tr><td style='position:sticky; left:0; background:#fff; font-weight:bold;'>${t}</td>`;
+                    courts.forEach(c => {
+                        const isBusy = checkBusy(t, busySlots, c);
+                        rowHtml += `<td><span class="${isBusy?'slot-busy':'slot-free'}">${isBusy?'เต็ม':'ว่าง'}</span></td>`;
+                    });
+                    html += rowHtml + "</tr>";
+                });
+                document.getElementById('availabilityBody').innerHTML = html;
+
+                const avai = times.filter(t => !checkBusy(t, busySlots, court));
+                document.getElementById('startTime').innerHTML = avai.map(t => `<option value="${t}">${t}</option>`).join('');
+                updateEnd();
+            } catch(e) { console.error(e); }
+        }
+
+        function checkBusy(time, busySlots, court) {
+            const t = parseInt(time.replace(':',''));
+            return busySlots.some(b => b.courtId.toString() == court.toString() && t >= parseInt(b.start.replace(':','')) && t < (b.end == "00:00" ? 2400 : parseInt(b.end.replace(':',''))));
+        }
+
+        function handleFile(input) {
+            if (input.files && input.files[0]) {
+                const reader = new FileReader();
+                reader.onload = (e) => {
+                    const img = new Image();
+                    img.src = e.target.result;
+                    img.onload = () => {
+                        const canvas = document.getElementById('resizeCanvas');
+                        const ctx = canvas.getContext('2d');
+                        const MAX = 800;
+                        let w = img.width, h = img.height;
+                        if (w > h) { if(w > MAX) { h *= MAX/w; w = MAX; } }
+                        else { if(h > MAX) { w *= MAX/h; h = MAX; } }
+                        canvas.width = w; canvas.height = h;
+                        ctx.drawImage(img, 0, 0, w, h);
+                        compressedImg = canvas.toDataURL('image/jpeg', 0.7);
+                        document.getElementById('imgPreview').src = compressedImg;
+                        document.getElementById('imgPreview').style.display = 'block';
+                    }
+                };
+                reader.readAsDataURL(input.files[0]);
+            }
+        }
+
+        async function book() {
+            const btn = document.getElementById('btn');
+            btn.disabled = true; btn.innerText = "⏳ กำลังจอง...";
+            const data = {
+                action: "booking", userId: localStorage.getItem('userId'), userName: localStorage.getItem('userName'),
+                phone: document.getElementById('userPhone').value, courtId: document.getElementById('courtId').value,
+                date: document.getElementById('bookingDate').value, startTime: document.getElementById('startTime').value,
+                endTime: document.getElementById('endTime').value
+            };
+            try {
+                const res = await fetch(CONFIG.WEB_APP_URL, { method: "POST", body: JSON.stringify(data) });
+                const result = await res.json();
+                if(result.status === "Success") {
+                    currentBookingId = result.bookingId;
+                    document.getElementById('paymentModal').style.display = 'flex';
+                    loadData();
+                }
+            } catch(e) { alert("เกิดข้อผิดพลาด"); }
+            btn.disabled = false; btn.innerText = "ยืนยันการจองสนาม";
+        }
+
+        async function uploadSlip() {
+            if(!compressedImg) return alert("กรุณาแนบรูปสลิปก่อน");
+            const btn = document.getElementById('uploadBtn');
+            btn.disabled = true; btn.innerText = "⏳ กำลังส่งสลิป...";
+            try {
+                const res = await fetch(CONFIG.WEB_APP_URL, {
+                    method: "POST",
+                    body: JSON.stringify({ action: "uploadSlip", bookingId: currentBookingId, slipImage: compressedImg })
+                });
+                const result = await res.json();
+                if(result.status === "Success") {
+                    alert("✅ ส่งหลักฐานเรียบร้อย! กรุณารอแอดมินตรวจสอบ");
+                    window.location.href = "my-bookings.html";
+                } else {
+                    alert("บันทึกไม่สำเร็จ: " + result.message);
+                }
+            } catch (err) { alert("เกิดปัญหาในการส่งรูป กรุณาลองใหม่"); }
+            btn.disabled = false; btn.innerText = "ส่งสลิป";
+        }
+
+        function updateEnd() {
+            const start = document.getElementById('startTime').value;
+            const idx = times.indexOf(start);
+            let opt = "";
+            for(let i=idx+1; i<times.length; i++) opt += `<option value="${times[i]}">${times[i]}</option>`;
+            opt += `<option value="00:00">00:00</option>`;
+            document.getElementById('endTime').innerHTML = opt;
+        }
+
+        function copyAcc() { 
+            const acc = document.getElementById('accNo').innerText;
+            navigator.clipboard.writeText(acc).then(() => alert("คัดลอกเลขบัญชีแล้ว!"));
+        }
+    </script>
+</body>
+</html>
